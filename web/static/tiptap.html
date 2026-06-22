@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TipTap 试用</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <style>
+    .editor-wrap {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel-2);
+      min-height: 280px;
+    }
+    .ProseMirror {
+      padding: 14px 16px;
+      min-height: 260px;
+      outline: none;
+      line-height: 1.65;
+      font-size: 0.95rem;
+    }
+    .ProseMirror h1 { font-size: 1.35rem; margin: 0.6em 0 0.4em; }
+    .ProseMirror h2 { font-size: 1.15rem; margin: 0.5em 0 0.35em; color: #93c5fd; }
+    .ProseMirror p { margin: 0.4em 0; }
+    .ProseMirror ul, .ProseMirror ol { padding-left: 1.4em; }
+    .ProseMirror blockquote {
+      border-left: 3px solid var(--accent);
+      margin: 0.6em 0;
+      padding-left: 12px;
+      color: var(--muted);
+    }
+    .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.6em 0; }
+    .ProseMirror th, .ProseMirror td {
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      text-align: left;
+    }
+    .ProseMirror th { background: #1e293b; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .toolbar button { padding: 6px 10px; font-size: 0.8rem; font-weight: 500; }
+    .toolbar button.active { background: #1d4ed8; }
+    .ai-block {
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px dashed #3b82f6;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 8px 0;
+    }
+    .json-out {
+      margin-top: 12px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      max-height: 160px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="/">← 返回目录</a>
+    <h1>TipTap 试用</h1>
+    <p class="sub">
+      <strong>干什么用：</strong>PaiWork 在线文档、调研笔记、AI 生成内容可编辑区。
+      底层是 ProseMirror；和「PaiPai 聊天区 Markdown 流式输出」是两套 UI。
+      <span class="tag">德国开源</span> <span class="tag free">核心 MIT 免费</span>
+    </p>
+
+    <section class="panel">
+      <h2>可编辑文档区</h2>
+      <p class="hint">试试工具栏，或点「模拟 AI 插入业绩点评」看块级内容如何写入编辑器。</p>
+      <div class="toolbar" id="toolbar"></div>
+      <div class="editor-wrap"><div id="editor"></div></div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnAi">模拟 AI 插入业绩点评</button>
+        <button id="btnExport" class="secondary">导出 JSON（存后端用）</button>
+      </div>
+      <pre class="json-out" id="jsonOut">（点击「导出 JSON」查看 TipTap 文档结构）</pre>
+    </section>
+  </div>
+
+  <script type="module">
+    import { Editor } from "https://esm.sh/@tiptap/core@2.11.5";
+    import StarterKit from "https://esm.sh/@tiptap/starter-kit@2.11.5";
+    import Table from "https://esm.sh/@tiptap/extension-table@2.11.5";
+    import TableRow from "https://esm.sh/@tiptap/extension-table-row@2.11.5";
+    import TableCell from "https://esm.sh/@tiptap/extension-table-cell@2.11.5";
+    import TableHeader from "https://esm.sh/@tiptap/extension-table-header@2.11.5";
+
+    const editor = new Editor({
+      element: document.getElementById("editor"),
+      extensions: [
+        StarterKit,
+        Table.configure({ resizable: true }),
+        TableRow,
+        TableHeader,
+        TableCell,
+      ],
+      content: `
+        <h1>某白酒龙头 · 调研笔记</h1>
+        <p>这是 PaiWork 式<strong>可编辑文档</strong>，不是只读聊天回复。</p>
+        <h2>核心观点</h2>
+        <ul>
+          <li>渠道库存良性，全年目标不变</li>
+          <li>高端产品动销符合预期</li>
+        </ul>
+        <blockquote>TipTap 适合：标题、列表、引用、表格、后续扩展 @研报 自定义节点。</blockquote>
+      `,
+    });
+
+    const tools = [
+      { label: "H1", run: () => editor.chain().focus().toggleHeading({ level: 1 }).run() },
+      { label: "H2", run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
+      { label: "粗体", run: () => editor.chain().focus().toggleBold().run() },
+      { label: "列表", run: () => editor.chain().focus().toggleBulletList().run() },
+      { label: "引用", run: () => editor.chain().focus().toggleBlockquote().run() },
+      { label: "表格", run: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    ];
+
+    const toolbar = document.getElementById("toolbar");
+    tools.forEach((t) => {
+      const b = document.createElement("button");
+      b.className = "secondary";
+      b.textContent = t.label;
+      b.onclick = t.run;
+      toolbar.appendChild(b);
+    });
+
+    document.getElementById("btnAi").onclick = () => {
+      editor.chain().focus().insertContent(`
+        <div class="ai-block">
+          <p><strong>🤖 AI 生成 · 业绩点评摘要</strong></p>
+          <p>2025Q4 营收同比 +12.3%，净利润率 52.1%；管理层强调分红比例提升至 75%。</p>
+          <p><em>（真实产品里：SSE 流式写入 → 转成 TipTap transaction）</em></p>
+        </div>
+      `).run();
+    };
+
+    document.getElementById("btnExport").onclick = () => {
+      document.getElementById("jsonOut").textContent = JSON.stringify(editor.getJSON(), null, 2);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>技术组件试用 · Alpha派相关</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <style>
+    .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      transition: border-color 0.15s;
+    }
+    .card:hover { border-color: var(--accent); }
+    .card h2 { margin: 8px 0 6px; font-size: 1.05rem; }
+    .card p { margin: 0 0 14px; color: var(--muted); font-size: 0.88rem; line-height: 1.5; }
+    .card .btn { display: inline-block; }
+    .start { margin-top: 20px; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>技术组件试用</h1>
+    <p class="sub">
+      对照 <code>Alpha派相关技术栈介绍.md</code> 里常见选型，用可交互页面感受各自「干什么用」。
+      纯前端 + 本地服务；对话页需配置 DeepSeek API Key。
+    </p>
+
+    <div class="grid">
+      <article class="card" style="border-color:var(--accent)">
+        <span class="tag free">对话</span><span class="tag cn">推荐</span>
+        <h2>PaiPai 对话</h2>
+        <p>快速对话（DeepSeek）与 <strong>Agent 编排</strong> 合一：同一输入框可选多 Agent 流水线输出报告，或 RAG 闲聊。</p>
+        <a class="btn" href="/chat">打开试用 →</a>
+      </article>
+
+      <article class="card">
+        <span class="tag free">组合演示</span>
+        <h2>多 Agent 协作</h2>
+        <p>模拟 PaiWork 多 Agent 串联 + Writer 流式 Markdown 输出 + ES 检索与引用溯源。</p>
+        <a class="btn" href="/agents">打开试用 →</a>
+      </article>
+
+      <article class="card">
+        <span class="tag free">组合演示</span>
+        <h2>ES + 虚拟滚动列表</h2>
+        <p>会议/研报长列表：Elasticsearch 搜索分页 + 只渲染可见行，滚动自动加载下一页。</p>
+        <a class="btn" href="/feed">打开试用 →</a>
+      </article>
+
+      <article class="card">
+        <span class="tag cn">国产开源</span><span class="tag free">免费</span>
+        <h2>ECharts</h2>
+        <p>板块热力图、涨跌统计、K 线（研究复盘）。替代 TradingView 做大部分图表。</p>
+        <a class="btn" href="/echarts">打开试用 →</a>
+      </article>
+
+      <article class="card">
+        <span class="tag">国外开源</span><span class="tag free">MIT 免费</span>
+        <h2>TipTap</h2>
+        <p>PaiWork 式在线文档：标题、列表、表格、模拟 AI 插入段落。</p>
+        <a class="btn" href="/tiptap">打开试用 →</a>
+      </article>
+    </div>
+
+    <div class="start">
+      <strong>启动：</strong>
+      <code>cd elasticsearch-quickstart && docker compose up -d && python demo.py && python seed_list.py</code><br />
+      <code>cd tech-demos\web && ..\.venv\Scripts\pip install -r ..\requirements.txt && python app.py</code><br />
+      浏览器打开 <a href="http://127.0.0.1:8766/chat">http://127.0.0.1:8766/chat</a>
+      （对话需配置 <code>tech-demos/.env</code> 中的 DeepSeek Key）
+    </div>
+  </div>
+</body>
+</html>

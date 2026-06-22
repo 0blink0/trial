@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaiPai 对话试用</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <style>
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .chat-layout { grid-template-columns: 1fr; }
+    }
+    .chat-main {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel-2);
+      display: flex;
+      flex-direction: column;
+      min-height: 560px;
+      max-height: 72vh;
+    }
+    .chat-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bubble {
+      max-width: 92%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      line-height: 1.6;
+      font-size: 0.9rem;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid #1d4ed8;
+    }
+    .bubble.ai {
+      align-self: flex-start;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      min-width: 72%;
+    }
+    .bubble.ai :is(h1,h2,h3) { font-size: 1rem; margin: 0.5em 0 0.35em; }
+    .bubble.ai ul { padding-left: 1.3em; }
+    .bubble.ai code { background: #0f172a; padding: 1px 4px; border-radius: 3px; }
+    .bubble.empty {
+      align-self: center;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      background: transparent;
+    }
+    .stream-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--accent-2);
+      margin-left: 2px;
+      vertical-align: text-bottom;
+      animation: blink 0.8s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .chat-input {
+      border-top: 1px solid var(--border);
+      padding: 12px 14px;
+    }
+    .chat-input textarea {
+      width: 100%;
+      min-height: 72px;
+      resize: vertical;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .chat-input textarea:focus { border-color: var(--accent); }
+    .chat-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .chat-actions label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .mode-switch {
+      display: flex;
+      gap: 4px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .mode-switch button.active {
+      background: rgba(59, 130, 246, 0.2);
+      color: var(--accent-2);
+    }
+    #skillSelect {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+    .agent-trace {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel-2);
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 0.78rem;
+    }
+    .agent-trace-head {
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .agent-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 6px;
+    }
+    .agent-step-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .agent-step-pill.running {
+      border-color: var(--accent);
+      color: var(--accent-2);
+      background: rgba(59, 130, 246, 0.12);
+    }
+    .agent-step-pill.done {
+      border-color: var(--ok);
+      color: var(--ok);
+      background: rgba(34, 197, 94, 0.1);
+    }
+    .think-block {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .think-block summary {
+      cursor: pointer;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: var(--panel-2);
+      user-select: none;
+    }
+    .think-body {
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+    .report-body { min-height: 24px; }
+    .source-item {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .source-item:hover { border-color: var(--accent); }
+    .source-item.active { border-color: var(--accent); background: rgba(59,130,246,0.1); }
+    .source-detail {
+      margin-top: 10px;
+      padding: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .warn-box {
+      background: rgba(127, 29, 29, 0.2);
+      border: 1px solid #7f1d1d;
+      color: #fecaca;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" style="max-width:1100px">
+    <a class="back" href="/">← 返回目录</a>
+    <h1>PaiPai 对话试用</h1>
+    <p class="sub">
+      <strong>快速对话</strong>：DeepSeek 多轮 + 可选 ES；
+      <strong>Agent 编排</strong>：Router 阶段展示任务规划（v4 <code>reasoning_content</code>），再执行 ES 检索与 Writer 撰写。
+    </p>
+
+    <div id="configWarn" class="warn-box" style="display:none"></div>
+
+    <div class="chat-layout">
+      <section class="chat-main">
+        <div class="chat-head">
+          <span id="chatMeta">多轮对话</span>
+          <span id="chatTiming" style="color:var(--accent-2)"></span>
+        </div>
+        <div id="messages" class="chat-messages">
+          <div class="bubble empty">输入问题开始，例如：帮我写一份宁德时代业绩点评</div>
+        </div>
+        <div class="chat-input">
+          <textarea id="input" placeholder="输入要求，Enter 发送，Shift+Enter 换行…"></textarea>
+          <div class="chat-actions">
+            <div class="mode-switch" id="modeSwitch">
+              <button type="button" data-mode="chat" class="active">快速对话</button>
+              <button type="button" data-mode="agent">Agent 编排</button>
+            </div>
+            <select id="skillSelect" style="display:none">
+              <option value="auto">Skill：自动识别</option>
+              <option value="one_pager">公司一页纸</option>
+              <option value="earnings_review">业绩点评</option>
+              <option value="theme_pick">主题选股</option>
+            </select>
+            <label id="useEsWrap"><input type="checkbox" id="useEs" checked /> ES 检索增强</label>
+            <button id="sendBtn">发送</button>
+            <button id="clearBtn" class="secondary">清空对话</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel" style="margin:0">
+        <h2 style="margin-top:0">引用溯源</h2>
+        <p class="hint" id="sourceHint" style="margin-top:0">对话模式按分数过滤召回；Agent 模式由 Retrieval 步骤提供</p>
+        <div id="sourceList"></div>
+        <div id="sourceDetail" class="source-detail" style="display:none"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const AGENT_ORDER = ["router", "planner", "retrieval", "extract", "analysis", "writer", "qa"];
+    const AGENT_LABELS = {
+      router: "Router", planner: "Planner", retrieval: "Retrieval", extract: "Extract",
+      analysis: "Analysis", writer: "Writer", qa: "QA",
+    };
+    const THINK_LABELS = { router: "Router 任务规划" };
+    function thinkLabel(stage) { return THINK_LABELS[stage] || "任务规划"; }
+
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("input");
+    const history = [];
+    let chatMode = "chat";
+    let streaming = false;
+    let abortCtrl = null;
+    let eventSource = null;
+    let lastSources = [];
+
+    let agentUi = null;
+    let thinkTimer = null;
+    let streamTimer = null;
+
+    function esc(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function setMode(mode) {
+      chatMode = mode;
+      document.querySelectorAll("#modeSwitch button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      });
+      document.getElementById("skillSelect").style.display = mode === "agent" ? "" : "none";
+      document.getElementById("useEsWrap").style.display = mode === "chat" ? "" : "none";
+      document.getElementById("sourceHint").textContent = mode === "agent"
+        ? "Agent 模式由 Retrieval 步骤召回，Writer 报告内可点 [1][2]"
+        : "对话模式按分数过滤召回（默认 Top≥13）";
+      document.getElementById("chatMeta").textContent = mode === "agent"
+        ? "Agent 编排 · 多 Agent 流水线"
+        : document.getElementById("chatMeta").dataset.chatLabel || "多轮对话";
+    }
+
+    function buildTraceHtml(ui, allDone = false) {
+      if (!ui) return "";
+      const pills = AGENT_ORDER.map((id) => {
+        const st = allDone ? "done" : (ui.steps[id] || "pending");
+        return `<span class="agent-step-pill ${st}">${AGENT_LABELS[id]}</span>`;
+      }).join("");
+      return `<div class="agent-trace">
+        <div class="agent-trace-head">${esc(ui.title || "Agent 编排")}</div>
+        <div class="agent-steps">${pills}</div>
+      </div>`;
+    }
+
+    function renderAgentSteps() {
+      return buildTraceHtml(agentUi, false);
+    }
+
+    function renderThinkBlock() {
+      if (!agentUi?.thinking) return "";
+      const open = agentUi.thinkOpen ? " open" : "";
+      return `<details class="think-block"${open}>
+        <summary>${thinkLabel(agentUi.thinkStage)} · ${agentUi.thinking.length} 字</summary>
+        <div class="think-body">${esc(agentUi.thinkDisplay || agentUi.thinking)}</div>
+      </details>`;
+    }
+
+    function renderHistory() {
+      if (!history.length) {
+        messagesEl.innerHTML = '<div class="bubble empty">输入问题开始对话</div>';
+        return;
+      }
+      messagesEl.innerHTML = history.map((m, i) => {
+        if (m.role === "user") {
+          return `<div class="bubble user">${esc(m.content)}</div>`;
+        }
+        const isLive = i === history.length - 1 && streaming && m.mode === "agent";
+        let body = "";
+        if (m.mode === "agent") {
+          const ui = isLive && agentUi ? agentUi : m.agentMeta;
+          if (ui) {
+            const trace = isLive ? renderAgentSteps() : (ui.traceHtml || "");
+            const thinkText = isLive && agentUi
+              ? (agentUi.thinkDisplay || agentUi.thinking || "")
+              : (ui.thinking || "");
+            const thinkStage = ui.thinkStage || "router";
+            const thinkOpen = ui.thinkCollapsed === false || (isLive && agentUi?.thinkOpen);
+            const think = thinkText
+              ? `<details class="think-block"${thinkOpen ? " open" : ""}><summary>${thinkLabel(thinkStage)} · ${thinkText.length} 字</summary><div class="think-body">${esc(thinkText)}</div></details>`
+              : "";
+            const report = marked.parse(m.content || ui.report || "", { breaks: true });
+            const cursor = isLive && agentUi?.streamingReport ? '<span class="stream-cursor"></span>' : "";
+            body = trace + think + `<div class="report-body">${report}${cursor}</div>`;
+          } else {
+            body = marked.parse(m.content || "", { breaks: true });
+          }
+        } else {
+          const cursor = i === history.length - 1 && streaming ? '<span class="stream-cursor"></span>' : "";
+          body = marked.parse(m.content || "", { breaks: true }) + cursor;
+        }
+        return `<div class="bubble ai">${body}</div>`;
+      }).join("");
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function renderSources(sources) {
+      lastSources = sources || [];
+      const list = document.getElementById("sourceList");
+      const detail = document.getElementById("sourceDetail");
+      if (!lastSources.length) {
+        list.innerHTML = '<p class="hint" style="margin:0">本轮无引用</p>';
+        detail.style.display = "none";
+        return;
+      }
+      list.innerHTML = lastSources.map((s) => `
+        <div class="source-item" data-ref="${s.ref}">
+          <span class="badge-sm ${s.doc_type}">${esc(s.doc_type)}</span>
+          <strong>[${s.ref}]</strong> ${esc(s.title)}
+        </div>
+      `).join("");
+      list.querySelectorAll(".source-item").forEach((el) => {
+        el.addEventListener("click", () => {
+          const ref = Number(el.dataset.ref);
+          const src = lastSources.find((x) => x.ref === ref);
+          if (!src) return;
+          list.querySelectorAll(".source-item").forEach((n) => n.classList.remove("active"));
+          el.classList.add("active");
+          detail.style.display = "block";
+          detail.innerHTML = `<div><strong>${esc(src.title)}</strong></div>
+            <div style="margin-top:6px;color:var(--muted)">${esc(src.field_name || "")} · ${esc(src.created_at || "")}</div>
+            <div style="margin-top:8px">${esc(src.content || "")}</div>`;
+        });
+      });
+    }
+
+    function stopTimers() {
+      if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
+      if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+    }
+
+    function closeEventSource() {
+      if (eventSource) { eventSource.close(); eventSource = null; }
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch("/api/chat/config");
+        const data = await res.json();
+        const label = data.configured ? `DeepSeek · ${data.model}` : "未配置 API Key";
+        document.getElementById("chatMeta").dataset.chatLabel = label;
+        if (chatMode === "chat") document.getElementById("chatMeta").textContent = label;
+        const warn = document.getElementById("configWarn");
+        if (!data.configured && chatMode === "chat") {
+          warn.style.display = "block";
+          warn.textContent = "快速对话需在 tech-demos/.env 填写 DEEPSEEK_API_KEY；Agent 模式无 Key 时降级为模板";
+        } else if (!data.configured && chatMode === "agent") {
+          warn.style.display = "block";
+          warn.textContent = "未配置 API Key：Agent 将降级为关键词路由 + 模板报告";
+          warn.style.background = "rgba(120, 53, 15, 0.25)";
+          warn.style.borderColor = "#92400e";
+          warn.style.color = "#fde68a";
+        } else {
+          warn.style.display = "none";
+        }
+      } catch {
+        document.getElementById("configWarn").textContent = "无法连接后端";
+        document.getElementById("configWarn").style.display = "block";
+      }
+    }
+
+    async function sendChatMessage(text, t0) {
+      const res = await fetch("/api/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: history.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
+          use_es: document.getElementById("useEs").checked,
+        }),
+        signal: abortCtrl.signal,
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split("\n\n");
+        buf = parts.pop() || "";
+        for (const part of parts) {
+          const line = part.trim();
+          if (!line.startsWith("data:")) continue;
+          const data = JSON.parse(line.slice(5).trim());
+          if (data.type === "token") {
+            history[history.length - 1].content += data.delta;
+            renderHistory();
+          } else if (data.type === "sources") {
+            renderSources(data.sources);
+          } else if (data.type === "error") {
+            history[history.length - 1].content = `⚠️ ${data.message}`;
+            renderHistory();
+          } else if (data.type === "done") {
+            document.getElementById("chatTiming").textContent =
+              `完成 · ${Math.round(performance.now() - t0)} ms`;
+          }
+        }
+      }
+    }
+
+    let agentRunResolve = null;
+
+    function initAgentUi() {
+      agentUi = {
+        title: "Agent 准备中…",
+        steps: Object.fromEntries(AGENT_ORDER.map((id) => [id, "pending"])),
+        thinking: "",
+        thinkDisplay: "",
+        thinkOpen: true,
+        thinkStage: "router",
+        thinkTarget: "",
+        thinkDone: false,
+        report: "",
+        reportTarget: "",
+        streamingReport: false,
+        streamingThink: false,
+        pendingReport: null,
+        pendingFinalize: null,
+      };
+    }
+
+    function setAgentStep(agent, state) {
+      if (!agentUi) return;
+      agentUi.steps[agent] = state;
+      renderHistory();
+    }
+
+    function beginThinkStream(text) {
+      if (!agentUi || !text) return;
+      agentUi.thinkTarget = text;
+      agentUi.thinkDisplay = "";
+      agentUi.thinking = "";
+      agentUi.streamingThink = true;
+      agentUi.thinkOpen = true;
+      agentUi.thinkStage = "router";
+      setAgentStep("router", "running");
+
+      let idx = 0;
+      thinkTimer = setInterval(() => {
+        idx += 4 + Math.floor(Math.random() * 5);
+        if (idx >= agentUi.thinkTarget.length) {
+          agentUi.thinkDisplay = agentUi.thinkTarget;
+          agentUi.thinking = agentUi.thinkTarget;
+          agentUi.streamingThink = false;
+          agentUi.thinkOpen = false;
+          clearInterval(thinkTimer);
+          thinkTimer = null;
+          renderHistory();
+          return;
+        }
+        agentUi.thinkDisplay = agentUi.thinkTarget.slice(0, idx);
+        agentUi.thinking = agentUi.thinkDisplay;
+        renderHistory();
+      }, 28);
+    }
+
+    function beginReportStream(report) {
+      if (!agentUi || !report) return;
+      agentUi.reportTarget = report;
+      agentUi.report = "";
+      agentUi.streamingReport = true;
+      history[history.length - 1].content = "";
+      setAgentStep("writer", "running");
+
+      let idx = 0;
+      streamTimer = setInterval(() => {
+        idx += 3 + Math.floor(Math.random() * 4);
+        if (idx >= agentUi.reportTarget.length) {
+          agentUi.report = agentUi.reportTarget;
+          history[history.length - 1].content = agentUi.reportTarget;
+          agentUi.streamingReport = false;
+          clearInterval(streamTimer);
+          streamTimer = null;
+          setAgentStep("writer", "done");
+          if (agentUi.pendingFinalize) finalizeAgent(agentUi.pendingFinalize);
+          else renderHistory();
+          return;
+        }
+        agentUi.report = agentUi.reportTarget.slice(0, idx);
+        history[history.length - 1].content = agentUi.report;
+        renderHistory();
+      }, 35);
+    }
+
+    function maybeStartReport() {
+      if (agentUi?.pendingReport && !agentUi.streamingThink && !agentUi.streamingReport) {
+        const r = agentUi.pendingReport;
+        agentUi.pendingReport = null;
+        beginReportStream(r);
+      }
+    }
+
+    function finalizeAgent(data) {
+      if (!data) return;
+      stopTimers();
+      const msg = history[history.length - 1];
+      if (data.report && !msg.content) msg.content = data.report;
+      msg.agentMeta = {
+        title: agentUi?.title || "",
+        thinking: data.planning || data.thinking || agentUi?.thinking || agentUi?.thinkDisplay || "",
+        thinkStage: "router",
+        thinkCollapsed: false,
+        traceHtml: buildTraceHtml(agentUi || { title: "Agent 编排", steps: {} }, true),
+      };
+      renderSources(data.sources || data.citations || []);
+      document.getElementById("chatTiming").textContent =
+        `Agent 完成 · ${data.qa_passed ? "QA 通过" : "QA 有告警"}`;
+      agentUi = null;
+      renderHistory();
+      if (agentRunResolve) {
+        agentRunResolve();
+        agentRunResolve = null;
+      }
+    }
+
+    function handleAgentEvent(ev) {
+      const data = JSON.parse(ev.data);
+
+      if (data.type === "task_start") {
+        agentUi.title = `${data.skill_name} · ${data.query || "默认主题"}` +
+          (data.llm_enabled ? " · DeepSeek" : " · 模板");
+        renderHistory();
+        return;
+      }
+      if (data.type === "thinking_stream_start") {
+        agentUi.thinkStage = data.stage || "router";
+        if (data.llm) {
+          stopTimers();
+          agentUi.streamingThink = true;
+          agentUi.thinkOpen = true;
+          agentUi.thinkDisplay = "";
+          agentUi.thinking = "";
+          setAgentStep("router", "running");
+          renderHistory();
+        } else if (data.thinking) {
+          beginThinkStream(data.thinking);
+        }
+        return;
+      }
+      if (data.type === "thinking_token") {
+        agentUi.streamingThink = true;
+        agentUi.thinkOpen = true;
+        agentUi.thinkStage = data.stage || agentUi.thinkStage || "router";
+        agentUi.thinkDisplay = (agentUi.thinkDisplay || "") + (data.delta || "");
+        agentUi.thinking = agentUi.thinkDisplay;
+        setAgentStep("router", "running");
+        renderHistory();
+        return;
+      }
+      if (data.type === "thinking_stream_end") {
+        agentUi.streamingThink = false;
+        agentUi.thinkOpen = false;
+        agentUi.thinkStage = data.stage || "router";
+        if (data.thinking) {
+          agentUi.thinking = data.thinking;
+          agentUi.thinkDisplay = data.thinking;
+        }
+        renderHistory();
+        return;
+      }
+      if (data.type === "writer_stream_start") {
+        if (data.llm) {
+          agentUi.streamingReport = true;
+          agentUi.report = "";
+          history[history.length - 1].content = "";
+          setAgentStep("writer", "running");
+          renderHistory();
+        } else if (data.report) {
+          agentUi.pendingReport = data.report;
+          maybeStartReport();
+        }
+        return;
+      }
+      if (data.type === "writer_token") {
+        agentUi.streamingReport = true;
+        agentUi.report = (agentUi.report || "") + (data.delta || "");
+        history[history.length - 1].content = agentUi.report;
+        setAgentStep("writer", "running");
+        renderHistory();
+        return;
+      }
+      if (data.type === "writer_stream_end") {
+        agentUi.streamingReport = false;
+        if (data.report) {
+          agentUi.report = data.report;
+          history[history.length - 1].content = data.report;
+        }
+        setAgentStep("writer", "done");
+        if (agentUi.pendingFinalize) finalizeAgent(agentUi.pendingFinalize);
+        else renderHistory();
+        return;
+      }
+      if (data.type === "agent_start") {
+        setAgentStep(data.agent, "running");
+        return;
+      }
+      if (data.type === "agent_done") {
+        setAgentStep(data.agent, "done");
+        return;
+      }
+      if (data.type === "task_done") {
+        agentUi.pendingFinalize = data;
+        closeEventSource();
+        if (!agentUi.streamingReport && !agentUi.streamingThink) {
+          finalizeAgent(data);
+        }
+        return;
+      }
+    }
+
+    function sendAgentMessage(text) {
+      return new Promise((resolve, reject) => {
+        agentRunResolve = resolve;
+        initAgentUi();
+        history[history.length - 1].mode = "agent";
+        renderHistory();
+
+        const skill = document.getElementById("skillSelect").value;
+        const params = new URLSearchParams({ skill, q: text });
+        eventSource = new EventSource(`/api/agent/run?${params}`);
+        eventSource.onmessage = (ev) => handleAgentEvent(ev);
+        eventSource.onerror = () => {
+          closeEventSource();
+          if (!history[history.length - 1].content) {
+            history[history.length - 1].content = "⚠️ Agent 连接中断";
+            renderHistory();
+          }
+          agentRunResolve = null;
+          reject(new Error("连接中断"));
+        };
+        document.getElementById("chatTiming").textContent = "Agent 编排中…";
+      });
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text || streaming) return;
+
+      history.push({ role: "user", content: text });
+      history.push({ role: "assistant", content: "", mode: chatMode });
+      inputEl.value = "";
+      streaming = true;
+      renderHistory();
+
+      const t0 = performance.now();
+      document.getElementById("chatTiming").textContent = "生成中…";
+      abortCtrl = new AbortController();
+
+      try {
+        if (chatMode === "agent") {
+          await sendAgentMessage(text);
+        } else {
+          await sendChatMessage(text, t0);
+        }
+      } catch (e) {
+        if (e.name !== "AbortError") {
+          history[history.length - 1].content = `⚠️ ${e.message || "请求失败"}`;
+          renderHistory();
+        }
+      } finally {
+        streaming = false;
+        abortCtrl = null;
+        if (chatMode === "chat") {
+          stopTimers();
+          closeEventSource();
+        }
+        if (!history[history.length - 1].content && chatMode === "chat") {
+          history[history.length - 1].content = "（无内容返回）";
+          renderHistory();
+        }
+      }
+    }
+
+    document.querySelectorAll("#modeSwitch button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (streaming) return;
+        setMode(btn.dataset.mode);
+        loadConfig();
+      });
+    });
+
+    document.getElementById("sendBtn").addEventListener("click", sendMessage);
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      if (streaming) {
+        if (abortCtrl) abortCtrl.abort();
+        stopTimers();
+        closeEventSource();
+        agentRunResolve = null;
+      }
+      history.length = 0;
+      agentUi = null;
+      lastSources = [];
+      streaming = false;
+      renderHistory();
+      renderSources([]);
+      document.getElementById("chatTiming").textContent = "";
+    });
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    setMode("chat");
+    loadConfig();
+  </script>
+</body>
+</html>

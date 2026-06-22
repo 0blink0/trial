@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ECharts 试用</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="/">← 返回目录</a>
+    <h1>ECharts 试用</h1>
+    <p class="sub">
+      <strong>干什么用：</strong>Alpha派 板块页的热力图、情绪表、迷你走势；比 TradingView 更适合统计图和国产化部署。
+      <span class="tag cn">百度/Apache</span> <span class="tag free">免费开源</span>
+    </p>
+
+    <section class="panel">
+      <h2>1. 柱状图 · 今日研报分类统计</h2>
+      <p class="hint">对应文档「今日 +420 研报」类聚合展示（数据为模拟）。</p>
+      <div id="chartBar" class="chart-box"></div>
+    </section>
+
+    <section class="panel">
+      <h2>2. 折线图 · 板块 3 月走势 sparkline</h2>
+      <p class="hint">个股/板块 Tab 里的小趋势图，可嵌在表格单元格里。</p>
+      <div id="chartLine" class="chart-box" style="height:220px"></div>
+    </section>
+
+    <section class="panel">
+      <h2>3. 热力图 · 行业涨跌（板块页）</h2>
+      <p class="hint">文档 8.4 节「行业热力图（涨跌颜色编码）」典型场景。</p>
+      <div id="chartHeat" class="chart-box tall"></div>
+    </section>
+
+    <section class="panel">
+      <h2>4. K 线图 · 研究复盘（简化版）</h2>
+      <p class="hint">个股详情可用 ECharts candlestick；专业交互仍可能用 TradingView。点击下方按钮切换标的。</p>
+      <div class="row">
+        <button id="btnK1">贵州茅台</button>
+        <button id="btnK2" class="secondary">宁德时代</button>
+        <button id="btnK3" class="secondary">中微公司</button>
+      </div>
+      <div id="chartK" class="chart-box tall"></div>
+    </section>
+  </div>
+
+  <script>
+    const sectors = ["半导体", "新能源", "医药", "消费", "金融", "军工"];
+    const days = ["周一", "周二", "周三", "周四", "周五"];
+
+    function randSeries(n, base = 0, spread = 4) {
+      return Array.from({ length: n }, () => +(base + (Math.random() - 0.5) * spread).toFixed(2));
+    }
+
+  // --- Bar ---
+    echarts.init(document.getElementById("chartBar")).setOption({
+      backgroundColor: "transparent",
+      textStyle: { color: "#cbd5e1" },
+      tooltip: { trigger: "axis" },
+      grid: { left: 48, right: 20, top: 30, bottom: 30 },
+      xAxis: { type: "category", data: ["宏观", "策略", "行业", "个股", "固收", "金工"], axisLabel: { color: "#94a3b8" } },
+      yAxis: { type: "value", name: "篇数", axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#334155" } } },
+      series: [{
+        type: "bar",
+        data: [42, 28, 86, 120, 35, 19],
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: "#60a5fa" },
+            { offset: 1, color: "#2563eb" },
+          ]),
+        },
+      }],
+    });
+
+  // --- Line sparkline style ---
+    const lineData = randSeries(60, 100, 8);
+    echarts.init(document.getElementById("chartLine")).setOption({
+      backgroundColor: "transparent",
+      grid: { left: 40, right: 16, top: 20, bottom: 24 },
+      xAxis: { type: "category", show: false, data: lineData.map((_, i) => i) },
+      yAxis: { type: "value", scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#334155" } } },
+      series: [{
+        type: "line", smooth: true, symbol: "none",
+        data: lineData,
+        lineStyle: { width: 2, color: "#22c55e" },
+        areaStyle: { color: "rgba(34,197,94,0.12)" },
+      }],
+    });
+
+  // --- Heatmap ---
+    const heatData = [];
+    for (let y = 0; y < sectors.length; y++) {
+      for (let x = 0; x < days.length; x++) {
+        heatData.push([x, y, +(Math.random() * 10 - 5).toFixed(2)]);
+      }
+    }
+    echarts.init(document.getElementById("chartHeat")).setOption({
+      backgroundColor: "transparent",
+      tooltip: { position: "top", formatter: (p) => `${sectors[p.value[1]]} ${days[p.value[0]]}<br/>涨跌幅 ${p.value[2]}%` },
+      grid: { left: 72, right: 24, top: 24, bottom: 40 },
+      xAxis: { type: "category", data: days, axisLabel: { color: "#94a3b8" } },
+      yAxis: { type: "category", data: sectors, axisLabel: { color: "#94a3b8" } },
+      visualMap: {
+        min: -5, max: 5, calculable: true, orient: "horizontal", left: "center", bottom: 0,
+        inRange: { color: ["#22c55e", "#1e293b", "#ef4444"] },
+        textStyle: { color: "#94a3b8" },
+      },
+      series: [{
+        type: "heatmap", data: heatData, label: { show: true, formatter: (p) => p.value[2], color: "#e2e8f0", fontSize: 11 },
+        emphasis: { itemStyle: { shadowBlur: 8, shadowColor: "rgba(0,0,0,0.4)" } },
+      }],
+    });
+
+  // --- Candlestick ---
+    function genOhlc(seed) {
+      let price = seed;
+      const out = [];
+      for (let i = 0; i < 40; i++) {
+        const open = price;
+        const close = +(open + (Math.random() - 0.48) * open * 0.03).toFixed(2);
+        const low = +(Math.min(open, close) - Math.random() * open * 0.01).toFixed(2);
+        const high = +(Math.max(open, close) + Math.random() * open * 0.01).toFixed(2);
+        out.push([open, close, low, high]);
+        price = close;
+      }
+      return out;
+    }
+
+    const kChart = echarts.init(document.getElementById("chartK"));
+    const dates = Array.from({ length: 40 }, (_, i) => `D-${40 - i}`);
+
+    function setKline(name, seed) {
+      kChart.setOption({
+        backgroundColor: "transparent",
+        title: { text: name + " · 日 K（模拟）", textStyle: { color: "#e2e8f0", fontSize: 14 } },
+        tooltip: { trigger: "axis" },
+        grid: { left: 48, right: 20, top: 40, bottom: 30 },
+        xAxis: { type: "category", data: dates, axisLabel: { color: "#94a3b8" } },
+        yAxis: { scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#334155" } } },
+        series: [{
+          type: "candlestick",
+          data: genOhlc(seed),
+          itemStyle: { color: "#ef4444", color0: "#22c55e", borderColor: "#ef4444", borderColor0: "#22c55e" },
+        }],
+      });
+    }
+    setKline("贵州茅台", 1680);
+    document.getElementById("btnK1").onclick = () => setKline("贵州茅台", 1680);
+    document.getElementById("btnK2").onclick = () => setKline("宁德时代", 210);
+    document.getElementById("btnK3").onclick = () => setKline("中微公司", 145);
+
+    window.addEventListener("resize", () => {
+      echarts.getInstanceByDom(document.getElementById("chartBar"))?.resize();
+      echarts.getInstanceByDom(document.getElementById("chartLine"))?.resize();
+      echarts.getInstanceByDom(document.getElementById("chartHeat"))?.resize();
+      kChart.resize();
+    });
+  </script>
+</body>
+</html>

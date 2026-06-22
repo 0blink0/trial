@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ES + 虚拟滚动长列表</title>
+  <link rel="stylesheet" href="/static/common.css" />
+</head>
+<body>
+  <div class="wrap" style="max-width:1200px">
+    <a class="back" href="/">← 返回目录</a>
+    <h1>Elasticsearch + 虚拟滚动长列表</h1>
+    <p class="sub">
+      <strong>组合演示：</strong>输入即搜（防抖 350ms）+ 类型筛选；ES 分页召回，虚拟滚动只渲染可见行。
+      <span class="tag free">ES 开源</span>
+    </p>
+
+    <div id="errBox" class="error-box" style="display:none"></div>
+    <div id="statsRow" style="margin-bottom:12px"></div>
+
+    <section class="panel">
+      <div class="row">
+        <input id="q" type="search" placeholder="输入即搜：AI 算力、管理费、贵州茅台…" autocomplete="off" />
+        <select id="docType">
+          <option value="">全部类型</option>
+          <option value="meeting">meeting 会议</option>
+          <option value="report">report 研报</option>
+          <option value="contract">contract 合同</option>
+          <option value="kb_entry">kb_entry 知识库</option>
+        </select>
+        <button id="searchBtn">搜索</button>
+        <button id="resetBtn" class="secondary">重置</button>
+        <span id="timing" style="color:var(--muted);font-size:0.82rem;margin-left:auto"></span>
+      </div>
+      <div class="row" style="margin-top:8px;margin-bottom:0">
+        <span style="color:var(--muted);font-size:0.78rem">试试：</span>
+        <button type="button" class="chip" data-q="AI 算力">AI 算力</button>
+        <button type="button" class="chip" data-q="管理费">管理费</button>
+        <button type="button" class="chip" data-q="贵州茅台">贵州茅台</button>
+        <button type="button" class="chip" data-q="">全部</button>
+      </div>
+    </section>
+
+    <div class="layout-feed">
+      <div class="vp-wrap">
+        <div class="vp-head">
+          <span id="listMeta">加载中…</span>
+          <span id="vpMeta">虚拟滚动 · 行高 88px</span>
+        </div>
+        <div id="viewport" class="vp-viewport">
+          <div id="spacer" class="vp-spacer">
+            <div id="list" class="vp-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="detail" id="detail">
+        <div class="detail-empty">点击左侧列表项查看详情与高亮</div>
+      </aside>
+    </div>
+
+    <p class="hint" style="margin-top:14px">
+      数据准备：<code>cd elasticsearch-quickstart</code> →
+      <code>docker compose up -d</code> →
+      <code>python demo.py</code> →
+      <code>python seed_list.py</code>（追加 500 条列表数据）
+    </p>
+  </div>
+
+  <script>
+    const ITEM_H = 88;
+    const PAGE_SIZE = 40;
+    const OVERSCAN = 4;
+
+    const state = {
+      items: [],
+      total: 0,
+      cursor: null,
+      hasMore: true,
+      query: "",
+      docType: "",
+      loading: false,
+      selectedId: null,
+      lastMs: 0,
+    };
+
+    let debounceTimer = null;
+    let searchAbort = null;
+    let searchSeq = 0;
+    const DEBOUNCE_MS = 350;
+
+    const viewport = document.getElementById("viewport");
+    const spacer = document.getElementById("spacer");
+    const listEl = document.getElementById("list");
+    const detailEl = document.getElementById("detail");
+    const errBox = document.getElementById("errBox");
+
+    function esc(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function badgeClass(t) {
+      return `badge-sm ${t || "kb_entry"}`;
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        errBox.style.display = "none";
+        return;
+      }
+      errBox.style.display = "block";
+      errBox.textContent = msg;
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch("/api/stats");
+        const data = await res.json();
+        const el = document.getElementById("statsRow");
+        if (!data.ok) {
+          el.innerHTML = `<span class="pill" style="border-color:#7f1d1d;color:#fecaca">${esc(data.message)}</span>`;
+          showError(data.message);
+          return;
+        }
+        const types = (data.by_type || []).map((b) => `${b.key}:${b.count}`).join(" · ");
+        el.innerHTML = `
+          <span class="pill ok"><strong>${esc(data.cluster_status)}</strong> 集群</span>
+          <span class="pill"><strong>${esc(data.es_version)}</strong> ES</span>
+          <span class="pill"><strong>${data.total_docs}</strong> 文档</span>
+          <span class="pill">${esc(types)}</span>`;
+        if (data.total_docs < 50) {
+          showError(`当前仅 ${data.total_docs} 条文档，长列表体验较弱。请运行: python seed_list.py`);
+        }
+      } catch (e) {
+        showError("无法连接后端，请先运行 tech-demos/web/app.py");
+      }
+    }
+
+    function renderDetail(hit) {
+      if (!hit) {
+        detailEl.innerHTML = '<div class="detail-empty">点击左侧列表项查看详情与高亮</div>';
+        return;
+      }
+      const title = hit.title_highlight || esc(hit.title);
+      const snippet = hit.content_highlight || esc(hit.content);
+      detailEl.innerHTML = `
+        <div><span class="${badgeClass(hit.doc_type)}">${esc(hit.doc_type)}</span>
+          <span class="pill" style="margin-left:6px">${esc(hit.field_name)}</span></div>
+        <h3>${title}</h3>
+        <div class="snippet">${snippet}</div>
+        <div class="meta">
+          <div>📄 ${esc(hit.source_filename)}</div>
+          <div>🕒 ${esc(hit.created_at)}</div>
+          <div>score ${hit.score.toFixed(2)} · id ${esc(hit.id)}</div>
+        </div>`;
+    }
+
+    function renderVisible() {
+      const scrollTop = viewport.scrollTop;
+      const viewH = viewport.clientHeight;
+      const start = Math.max(0, Math.floor(scrollTop / ITEM_H) - OVERSCAN);
+      const visibleCount = Math.ceil(viewH / ITEM_H) + OVERSCAN * 2;
+      const end = Math.min(state.items.length, start + visibleCount);
+
+      spacer.style.height = `${Math.max(state.total, state.items.length) * ITEM_H}px`;
+      listEl.style.transform = `translateY(${start * ITEM_H}px)`;
+
+      const frag = [];
+      for (let i = start; i < end; i++) {
+        const hit = state.items[i];
+        if (!hit) {
+          frag.push(`<div class="vp-item" style="opacity:0.5">加载中…</div>`);
+          continue;
+        }
+        const active = hit.id === state.selectedId ? " active" : "";
+        const title = hit.title_highlight || esc(hit.title);
+        frag.push(`
+          <div class="vp-item${active}" data-idx="${i}" data-id="${esc(hit.id)}">
+            <div class="t">${title}</div>
+            <div class="m">
+              <span class="${badgeClass(hit.doc_type)}">${esc(hit.doc_type)}</span>
+              <span>${esc(hit.field_name)}</span>
+              <span>score ${hit.score.toFixed(2)}</span>
+            </div>
+          </div>`);
+      }
+      listEl.innerHTML = frag.join("");
+
+      listEl.querySelectorAll(".vp-item[data-idx]").forEach((node) => {
+        node.addEventListener("click", () => {
+          const idx = Number(node.dataset.idx);
+          state.selectedId = state.items[idx]?.id;
+          renderVisible();
+          renderDetail(state.items[idx]);
+        });
+      });
+    }
+
+    async function fetchPage(replace = false, seq = searchSeq) {
+      if (state.loading && !replace) return;
+      if (!replace && (!state.hasMore || !state.cursor && state.items.length && state.total <= state.items.length)) return;
+
+      if (replace && searchAbort) searchAbort.abort();
+      const controller = new AbortController();
+      if (replace) searchAbort = controller;
+
+      state.loading = true;
+      const t0 = performance.now();
+      const params = new URLSearchParams({
+        q: state.query,
+        page_size: String(PAGE_SIZE),
+      });
+      if (state.docType) params.set("doc_type", state.docType);
+      if (!replace && state.cursor) params.set("cursor", state.cursor);
+
+      try {
+        const res = await fetch(`/api/search_cursor?${params}`, { signal: controller.signal });
+        if (seq !== searchSeq) return;
+        const data = await res.json();
+        if (seq !== searchSeq) return;
+        state.lastMs = Math.round(performance.now() - t0);
+
+        if (!data.ok) {
+          showError(data.message);
+          document.getElementById("listMeta").textContent = "搜索失败";
+          return;
+        }
+        if (data.total < 50) {
+          showError(`当前仅 ${data.total} 条文档，长列表体验较弱。请运行: cd elasticsearch-quickstart && python seed_list.py`);
+        } else {
+          showError("");
+        }
+
+        if (replace) {
+          state.items = data.hits;
+          state.selectedId = data.hits[0]?.id ?? null;
+          viewport.scrollTop = 0;
+        } else {
+          state.items.push(...data.hits);
+        }
+
+        state.total = data.total;
+        state.cursor = data.next_cursor || null;
+        state.hasMore = Boolean(data.next_cursor);
+
+        const loaded = state.items.length;
+        document.getElementById("listMeta").textContent = state.query
+          ? `「${state.query}」命中 ${state.total} 条 · 已加载 ${loaded}`
+          : `全部 ${state.total} 条 · 已加载 ${loaded}`;
+        document.getElementById("timing").textContent = `${state.lastMs} ms`;
+        document.getElementById("vpMeta").textContent =
+          `渲染 ${Math.min(Math.ceil(viewport.clientHeight / ITEM_H) + OVERSCAN * 2, loaded)} 行 / DOM 共 ${loaded} 条缓存`;
+
+        if (replace && state.items[0]) renderDetail(state.items[0]);
+        renderVisible();
+      } catch (e) {
+        if (e.name === "AbortError") return;
+        if (seq !== searchSeq) return;
+        showError(e.message || "搜索请求失败");
+        document.getElementById("listMeta").textContent = "搜索失败";
+      } finally {
+        if (seq === searchSeq) state.loading = false;
+      }
+    }
+
+    async function resetAndSearch() {
+      searchSeq += 1;
+      const seq = searchSeq;
+      state.items = [];
+      state.total = 0;
+      state.cursor = null;
+      state.hasMore = true;
+      state.query = document.getElementById("q").value.trim();
+      state.docType = document.getElementById("docType").value;
+      document.getElementById("listMeta").textContent = state.query
+        ? `搜索「${state.query}」…`
+        : "加载全部…";
+      await fetchPage(true, seq);
+    }
+
+    function scheduleSearch() {
+      clearTimeout(debounceTimer);
+      const q = document.getElementById("q").value.trim();
+      document.getElementById("listMeta").textContent = q ? `输入中…` : "加载全部…";
+      debounceTimer = setTimeout(() => resetAndSearch(), DEBOUNCE_MS);
+    }
+
+    function maybeLoadMore() {
+      const scrollBottom = viewport.scrollTop + viewport.clientHeight;
+      const loadedH = state.items.length * ITEM_H;
+      if (
+        state.items.length < state.total &&
+        scrollBottom > loadedH - ITEM_H * 6 &&
+        state.hasMore
+      ) {
+        fetchPage(false);
+      }
+    }
+
+    viewport.addEventListener("scroll", () => {
+      renderVisible();
+      maybeLoadMore();
+    });
+
+    document.getElementById("searchBtn").addEventListener("click", () => {
+      clearTimeout(debounceTimer);
+      resetAndSearch();
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      clearTimeout(debounceTimer);
+      document.getElementById("q").value = "";
+      document.getElementById("docType").value = "";
+      resetAndSearch();
+    });
+    document.getElementById("q").addEventListener("input", scheduleSearch);
+    document.getElementById("q").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        clearTimeout(debounceTimer);
+        resetAndSearch();
+      }
+    });
+    document.getElementById("docType").addEventListener("change", () => {
+      clearTimeout(debounceTimer);
+      resetAndSearch();
+    });
+    document.querySelectorAll(".chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        clearTimeout(debounceTimer);
+        document.getElementById("q").value = btn.dataset.q || "";
+        resetAndSearch();
+      });
+    });
+
+    window.addEventListener("resize", renderVisible);
+
+    loadStats();
+    resetAndSearch();
+  </script>
+</body>
+</html>
